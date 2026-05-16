@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UTHM Final Year Project - Complete AHP Survey</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: #f4f7f6; color: #333; max-width: 900px; margin: 0 auto; padding: 20px; }
+        .container { background-color: #fff; padding: 30px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        h1, h2, h3 { color: #1a5f7a; }
+        h1 { text-align: center; }
+        .section-card { background: #f9f9f9; padding: 20px; border-radius: 8px; margin-bottom: 25px; border-left: 5px solid #1a5f7a; }
+        .pair-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px dashed #ccc; }
+        .pair-row:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        select { padding: 8px; font-size: 14px; border-radius: 4px; border: 1px solid #ccc; width: 300px; }
+        button { width: 100%; padding: 15px; background-color: #1a5f7a; color: white; font-size: 18px; font-weight: bold; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background-color: #134659; }
+        #results { margin-top: 30px; padding: 20px; background-color: #e8f4f8; border-radius: 5px; display: none; }
+        .platform-bar { background-color: #1a5f7a; color: white; padding: 10px; margin: 5px 0; border-radius: 4px; text-align: right; font-weight: bold; }
+        .warning { color: #d9534f; font-weight: bold; margin-top: 10px; display: block; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Online Shopping Platform AHP Survey</h1>
+    <p>Please complete all sections to find out which platform is the mathematical winner!</p>
+
+    <!-- UI Containers -->
+    <div id="survey-form">
+        <div class="section-card">
+            <h2>Step 1: Compare Criteria</h2>
+            <p>Which factor is more important to you?</p>
+            <div id="criteria-pairs"></div>
+        </div>
+
+        <div class="section-card">
+            <h2>Step 2: Evaluate Platforms by Price</h2>
+            <div id="price-pairs"></div>
+        </div>
+
+        <div class="section-card">
+            <h2>Step 3: Evaluate Platforms by Delivery Speed</h2>
+            <div id="delivery-pairs"></div>
+        </div>
+
+        <div class="section-card">
+            <h2>Step 4: Evaluate Platforms by Product Variety</h2>
+            <div id="variety-pairs"></div>
+        </div>
+
+        <div class="section-card">
+            <h2>Step 5: Evaluate Platforms by Interface</h2>
+            <div id="interface-pairs"></div>
+        </div>
+
+        <button onclick="calculateSynthesis()">Calculate Final Winner</button>
+    </div>
+
+    <!-- Results Container -->
+    <div id="results">
+        <h2>Final Platform Ranking</h2>
+        <div id="ranking-bars"></div>
+        <p id="cr-warnings"></p>
+    </div>
+</div>
+
+<script>
+    // --- Configuration ---
+    const criteria = ["Price", "Delivery Speed", "Product Variety", "Platform Interface"];
+    const platforms = ["Shopee", "Lazada", "TikTok Shop"];
+    const scaleOptions = `
+        <option value="9">9 - First is extremely better/important</option>
+        <option value="7">7 - First is very strongly better/important</option>
+        <option value="5">5 - First is strongly better/important</option>
+        <option value="3">3 - First is moderately better/important</option>
+        <option value="1" selected>1 - They are equal</option>
+        <option value="0.3333">1/3 - Second is moderately better/important</option>
+        <option value="0.2">1/5 - Second is strongly better/important</option>
+        <option value="0.1428">1/7 - Second is very strongly better/important</option>
+        <option value="0.1111">1/9 - Second is extremely better/important</option>
+    `;
+
+    // --- Helper to Generate UI ---
+    function generatePairs(items, containerId, prefix) {
+        let html = '';
+        let counter = 0;
+        for (let i = 0; i < items.length; i++) {
+            for (let j = i + 1; j < items.length; j++) {
+                html += `
+                <div class="pair-row">
+                    <span><strong>${items[i]}</strong> vs <strong>${items[j]}</strong></span>
+                    <select id="${prefix}_${counter}">${scaleOptions}</select>
+                </div>`;
+                counter++;
+            }
+        }
+        document.getElementById(containerId).innerHTML = html;
+    }
+
+    // Initialize the UI
+    generatePairs(criteria, 'criteria-pairs', 'crit');
+    generatePairs(platforms, 'price-pairs', 'alt_price');
+    generatePairs(platforms, 'delivery-pairs', 'alt_del');
+    generatePairs(platforms, 'variety-pairs', 'alt_var');
+    generatePairs(platforms, 'interface-pairs', 'alt_int');
+
+    // --- Core AHP Math Engine ---
+    function solveAHP(size, prefix) {
+        // 1. Build Matrix
+        let matrix = Array(size).fill().map(() => Array(size).fill(1));
+        let counter = 0;
+        for (let i = 0; i < size; i++) {
+            for (let j = i + 1; j < size; j++) {
+                let val = parseFloat(document.getElementById(`${prefix}_${counter}`).value);
+                matrix[i][j] = val;
+                matrix[j][i] = 1 / val;
+                counter++;
+            }
+        }
+
+        // 2. Column Sums & Normalize & Weights
+        let colSums = Array(size).fill(0);
+        for(let j=0; j<size; j++) for(let i=0; i<size; i++) colSums[j] += matrix[i][j];
+        
+        let weights = Array(size).fill(0);
+        for(let i=0; i<size; i++) {
+            for(let j=0; j<size; j++) weights[i] += (matrix[i][j] / colSums[j]);
+            weights[i] /= size;
+        }
+
+        // 3. Consistency Check
+        let lambdaMax = 0;
+        for(let i=0; i<size; i++) {
+            let rowSum = 0;
+            for(let j=0; j<size; j++) rowSum += matrix[i][j] * weights[j];
+            lambdaMax += (rowSum / weights[i]);
+        }
+        lambdaMax /= size;
+
+        let RI_DICT = {3: 0.58, 4: 0.90};
+        let CI = (lambdaMax - size) / (size - 1);
+        let CR = CI / RI_DICT[size];
+
+        return { weights, CR };
+    }
+
+    // --- Final Synthesis ---
+    function calculateSynthesis() {
+        // 1. Get Criteria Weights
+        let critResults = solveAHP(4, 'crit');
+        
+        // 2. Get Platform Local Weights under each criterion
+        let priceResults = solveAHP(3, 'alt_price');
+        let delResults = solveAHP(3, 'alt_del');
+        let varResults = solveAHP(3, 'alt_var');
+        let intResults = solveAHP(3, 'alt_int');
+
+        let platformMatrices = [priceResults.weights, delResults.weights, varResults.weights, intResults.weights];
+
+        // 3. Multiply to get Final Global Scores
+        let globalScores = [0, 0, 0]; // [Shopee, Lazada, TikTok]
+        for (let p = 0; p < 3; p++) { // For each platform
+            for (let c = 0; c < 4; c++) { // For each criterion
+                globalScores[p] += critResults.weights[c] * platformMatrices[c][p];
+            }
+        }
+
+        // 4. Display Results
+        let resultsHTML = '';
+        for (let p = 0; p < 3; p++) {
+            let percentage = (globalScores[p] * 100).toFixed(2);
+            resultsHTML += `
+                <div style="margin-bottom: 10px;">
+                    <span>${platforms[p]} (${percentage}%)</span>
+                    <div class="platform-bar" style="width: ${percentage}%;">${percentage}%</div>
+                </div>`;
+        }
+        document.getElementById('ranking-bars').innerHTML = resultsHTML;
+
+        // 5. Display Consistency Warnings
+        let warningsHTML = '';
+        let allResults = [
+            {name: "Criteria Matrix", cr: critResults.CR},
+            {name: "Price Matrix", cr: priceResults.CR},
+            {name: "Delivery Matrix", cr: delResults.CR},
+            {name: "Variety Matrix", cr: varResults.CR},
+            {name: "Interface Matrix", cr: intResults.CR}
+        ];
+
+        let hasWarnings = false;
+        allResults.forEach(res => {
+            if (res.cr > 0.1) {
+                warningsHTML += `<span class="warning">⚠️ ${res.name} is inconsistent (CR: ${res.cr.toFixed(3)}).</span>`;
+                hasWarnings = true;
+            }
+        });
+
+        if (!hasWarnings) {
+            warningsHTML = `<span style="color: green; font-weight: bold;">✅ All inputs are consistent (CR < 0.1). Great job!</span>`;
+        }
+
+        document.getElementById('cr-warnings').innerHTML = warningsHTML;
+        document.getElementById('results').style.display = 'block';
+    }
+</script>
+
+</body>
+</html>
